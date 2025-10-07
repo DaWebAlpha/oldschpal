@@ -18,7 +18,7 @@ const nameField = {
   },
 };
 
-// ✅ Schema definition
+// ✅ User schema
 const userSchema = new mongoose.Schema(
   {
     userId: {
@@ -32,28 +32,30 @@ const userSchema = new mongoose.Schema(
     email: {
       type: String,
       trim: true,
-      sparse: true, // allows null duplicates
+      required: true,
       unique: true,
       lowercase: true,
       validate: {
-        validator: value => !value || validator.isEmail(value),
+        validator: validator.isEmail,
         message: props => `${props.value} is not a valid email address!`,
       },
     },
     phoneNumber: {
       type: String,
-      sparse: true,
+      required: true,
+      trim:true,
       unique: true,
       validate: {
-        validator: value => !value || validator.isMobilePhone(value, 'any'),
+        validator: value => validator.isMobilePhone(value, 'any'),
         message: props => `${props.value} is not a valid phone number!`,
       },
     },
     password: {
       type: String,
+      trim: true,
       required: true,
-      minlength: 8,
-      select: false, // hide password by default in queries
+      minlength: 6,
+      maxlength: 120,
     },
     birthDate: {
       type: Date,
@@ -68,26 +70,17 @@ const userSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// ✅ Custom validation: must provide either email or phone
-userSchema.pre('validate', function (next) {
-  if (!this.email && !this.phoneNumber) {
-    this.invalidate('email', 'Either email or phone number must be provided');
-    this.invalidate('phoneNumber', 'Either phone number or email must be provided');
-  }
-  next();
-});
-
 // 🔐 Hash password before saving
 userSchema.pre('save', async function (next) {
   if (!this.isModified('password')) return next();
-  this.password = await bcrypt.hash(this.password, 12);
+  const salt = await bcrypt.genSalt(10);
+  this.password = await bcrypt.hash(this.password, salt);
   next();
 });
 
 // 🔍 Compare password method
-userSchema.methods.comparePassword = async function (candidatePassword) {
-  return await bcrypt.compare(candidatePassword, this.password);
+userSchema.methods.comparePassword = async function (plainTextPassword) {
+  return await bcrypt.compare(plainTextPassword, this.password);
 };
 
 export const User = mongoose.model('User', userSchema);
-
